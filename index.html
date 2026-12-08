@@ -160,6 +160,10 @@ img{display:block;max-width:100%}
 
 /* ---------- phone first ---------- */
 .fab{display:none}
+.cats{display:flex;gap:6px;padding:18px 0 14px;overflow-x:auto;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}
+.cat{flex:none;border:1px solid var(--line2);background:transparent;color:var(--mute);border-radius:999px;padding:9px 18px;font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center;transition:.15s}
+.cat small{font-family:var(--disp);font-weight:600;opacity:.6}
+.cat[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 @media (max-width:760px){
   .wrap{padding:0 12px}
   .bar .wrap{flex-wrap:wrap;height:auto;padding-top:9px;padding-bottom:9px;row-gap:9px;gap:8px}
@@ -240,11 +244,12 @@ img{display:block;max-width:100%}
   </svg>
   <div class="wrap">
     <h1 style="margin:0"><img class="brand" src="logo.png" alt="MATCHORA" width="1054" height="576"></h1>
-    <p>כל חולצות הכדורגל במקום אחד. מסמנים מה בא לכם, בוחרים מידה ושם על הגב, ושולחים את הרשימה בוואטסאפ.</p>
-    <div class="count"><div><b id="cItems">0</b><span>חולצות</span></div><div><b id="cTeams">0</b><span>קבוצות ונבחרות</span></div><div><b id="cLeagues">0</b><span>ליגות</span></div></div>
+    <p>חולצות, מכנסיים ווינדברייקרים של קבוצות כדורגל במקום אחד. מסמנים מה בא לכם, בוחרים מידה ושם על הגב, ושולחים את הרשימה בוואטסאפ.</p>
+    <div class="count"><div><b id="cItems">0</b><span>פריטים</span></div><div><b id="cTeams">0</b><span>קבוצות ונבחרות</span></div><div><b id="cLeagues">0</b><span>ליגות</span></div></div>
   </div>
 </section>
 
+<div class="wrap"><div class="cats" id="cats" role="tablist" aria-label="סוג פריט"></div></div>
 <nav class="leagues" aria-label="ליגות"><div class="rail" id="rail"></div></nav>
 
 <main class="wrap">
@@ -312,29 +317,40 @@ const K = window.KITS, HE = K.he;
 const TAGS = { new: 'חדש', retro: 'רטרו', player: 'שחקן', kids: 'ילדים', women: 'נשים', long: 'ארוך', gk: 'שוער', training: 'אימון' };
 const KIND = { home: 'בית', away: 'חוץ', third: 'שלישית' };
 const cleanT = t => t.replace(/[\s,;]*(size|sz)?[:\s]*\b(XS|S|M)\s*[-–~]\s*\d?X*L\b.*$/i, '').trim() || t;
-const items = K.items.map(r => ({ id: r[0], t: cleanT(r[1]), team: r[2], lg: r[3], s: r[4], y: r[5], k: r[6], tg: r[7] ? r[7].split(',') : [], n: r[8] }));
+const items = K.items.map(r => ({ id: r[0], t: cleanT(r[1]), team: r[2], lg: r[3], s: r[4], y: r[5], k: r[6], tg: r[7] ? r[7].split(',') : [], n: r[8], c: r[9] || 0 }));
+const CATS = [['חולצות', 'חולצה'], ['מכנסיים', 'מכנסיים'], ['ווינדברייקרים', 'ווינדברייקר']];
 const byId = new Map(items.map(i => [i.id, i]));
 const he = t => HE[t] || t;
 const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[׳']/g, '');
 items.forEach(i => { i.key = norm(`${i.t} ${i.team} ${he(i.team)} ${i.lg} ${i.s}`); });
 
 // ---- state ----
-const st = { lg: 'הכל', team: '', f: new Set(), q: '', sort: 'new' };
+const st = { cat: 0, lg: 'הכל', team: '', f: new Set(), q: '', sort: 'new' };
 let list = [];
 try { list = JSON.parse(localStorage.getItem('nackits:list') || '[]').filter(x => byId.has(x.id)); } catch (e) {}
 const saveList = () => { try { localStorage.setItem('nackits:list', JSON.stringify(list)); } catch (e) {} };
 const inList = id => list.some(x => x.id === id);
 
 // ---- leagues rail ----
-const lgCount = {}; items.forEach(i => { lgCount[i.lg] = (lgCount[i.lg] || 0) + 1; });
-const leagues = ['הכל', ...K.leagues.filter(l => lgCount[l])];
-$('rail').innerHTML = leagues.map(l => `<button class="lg" data-lg="${l}" aria-pressed="${l === st.lg}"><bdi>${l}</bdi> <small>${l === 'הכל' ? items.length : lgCount[l]}</small></button>`).join('');
+function renderRail() {
+  const lgCount = {}, pool = items.filter(i => i.c === st.cat); pool.forEach(i => { lgCount[i.lg] = (lgCount[i.lg] || 0) + 1; });
+  const leagues = ['הכל', ...K.leagues.filter(l => lgCount[l])];
+  if (!leagues.includes(st.lg)) st.lg = 'הכל';
+  $('rail').innerHTML = leagues.map(l => `<button class="lg" data-lg="${l}" aria-pressed="${l === st.lg}"><bdi>${l}</bdi> <small>${l === 'הכל' ? pool.length : lgCount[l]}</small></button>`).join('');
+}
+renderRail();
+const catN = [0, 1, 2].map(c => items.filter(i => i.c === c).length);
+$('cats').innerHTML = CATS.map(([n], c) => `<button class="cat" role="tab" data-c="${c}" aria-pressed="${c === st.cat}">${n} <small>${catN[c].toLocaleString('en-US')}</small></button>`).join('');
+$('cats').onclick = e => { const b = e.target.closest('.cat'); if (!b) return; st.cat = +b.dataset.c; st.team = '';
+  $('cats').querySelectorAll('.cat').forEach(x => x.setAttribute('aria-pressed', +x.dataset.c === st.cat));
+  $('chips').querySelectorAll('.chip').forEach(ch => { const keep = st.cat === 0 || ['new', 'retro'].includes(ch.dataset.f); ch.hidden = !keep; if (!keep) { st.f.delete(ch.dataset.f); ch.setAttribute('aria-pressed', 'false'); } });
+  renderRail(); renderTeams(); run(true); };
 $('rail').onclick = e => { const b = e.target.closest('.lg'); if (!b) return; st.lg = b.dataset.lg; st.team = ''; syncRail(); renderTeams(); run(true); };
 const syncRail = () => $('rail').querySelectorAll('.lg').forEach(b => b.setAttribute('aria-pressed', b.dataset.lg === st.lg));
 
 // ---- teams ----
 function renderTeams() {
-  const c = {}; items.forEach(i => { if ((st.lg === 'הכל' || i.lg === st.lg) && i.team !== 'עוד') c[i.team] = (c[i.team] || 0) + 1; });
+  const c = {}; items.forEach(i => { if (i.c === st.cat && (st.lg === 'הכל' || i.lg === st.lg) && i.team !== 'עוד') c[i.team] = (c[i.team] || 0) + 1; });
   let t = Object.entries(c).sort((a, b) => b[1] - a[1]);
   if (st.lg === 'הכל') t = t.slice(0, 40);
   $('teams').innerHTML = t.map(([n, k]) => `<button class="team" data-t="${n.replace(/"/g, '&quot;')}" aria-pressed="${n === st.team}">${he(n)}</button>`).join('');
@@ -349,14 +365,14 @@ let res = [], shown = 0;
 const PAGE = 48;
 function run(reset) {
   const words = norm(st.q).split(/\s+/).filter(Boolean);
-  res = items.filter(i => (st.lg === 'הכל' || i.lg === st.lg) && (!st.team || i.team === st.team) && [...st.f].every(f => i.tg.includes(f)) && words.every(w => i.key.includes(w)));
+  res = items.filter(i => i.c === st.cat && (st.lg === 'הכל' || i.lg === st.lg) && (!st.team || i.team === st.team) && [...st.f].every(f => i.tg.includes(f)) && words.every(w => i.key.includes(w)));
   if (st.sort === 'new') res.sort((a, b) => b.y - a.y);
   else if (st.sort === 'old') res.sort((a, b) => (a.y || 9999) - (b.y || 9999));
   else res.sort((a, b) => he(a.team).localeCompare(he(b.team), 'he') || b.y - a.y);
-  $('hTitle').textContent = st.team ? he(st.team) : st.q ? `חיפוש: ${st.q}` : st.lg === 'הכל' ? 'כל החולצות' : st.lg;
-  $('hCount').textContent = `${res.length.toLocaleString('he-IL')} חולצות`;
+  $('hTitle').textContent = st.team ? he(st.team) : st.q ? `חיפוש: ${st.q}` : st.lg === 'הכל' ? `כל ה${CATS[st.cat][0]}` : st.lg;
+  $('hCount').textContent = `${res.length.toLocaleString('he-IL')} ${CATS[st.cat][0]}`;
   if (reset) { $('grid').innerHTML = ''; shown = 0; }
-  if (!res.length) { $('grid').innerHTML = `<div class="empty"><b>לא מצאנו חולצה כזאת</b>נסו שם קבוצה אחר, באנגלית או בעברית, או בטלו חלק מהסינונים.</div>`; return; }
+  if (!res.length) { $('grid').innerHTML = `<div class="empty"><b>לא מצאנו פריט כזה</b>נסו שם קבוצה אחר, באנגלית או בעברית, או בטלו חלק מהסינונים.</div>`; return; }
   more();
 }
 function card(i) {
@@ -367,7 +383,7 @@ function card(i) {
     <button class="ph" data-view aria-label="הגדלה: ${i.t.replace(/"/g, '')}"><img src="img/${i.id}.webp" alt="" loading="lazy" decoding="async">
       <span class="tag">${tg}${k}</span>${i.s ? `<span class="yr">${i.s}</span>` : ''}</button>
     <button class="pick" data-pick aria-pressed="${on}" aria-label="${on ? 'הסרה מהרשימה' : 'הוספה לרשימה'}">${on ? CHECK : PLUS}</button>
-    <div class="tx"><h3>${he(i.team) === 'עוד' ? 'חולצה' : he(i.team)}</h3><p>${i.t}</p></div></article>`;
+    <div class="tx"><h3>${he(i.team) === 'עוד' ? CATS[i.c][1] : he(i.team)}</h3><p>${i.t}</p></div></article>`;
 }
 const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>';
@@ -401,7 +417,7 @@ function openView(id) {
   const i = byId.get(id); vId = id;
   $('vImg').src = `img/${id}.webp`; $('vImg').alt = i.t;
   $('vLg').textContent = [i.lg === 'עוד' ? '' : i.lg, KIND[i.k] ? `חולצת ${KIND[i.k]}` : '', i.s].filter(Boolean).join('  /  ');
-  $('vTeam').textContent = he(i.team) === 'עוד' ? 'חולצה' : he(i.team); $('vTitle').textContent = i.t;
+  $('vTeam').textContent = he(i.team) === 'עוד' ? CATS[i.c][1] : he(i.team); $('vTitle').textContent = i.t;
   syncView(); $('view').classList.add('on'); $('shade').classList.add('on'); $('vGo').focus();
 }
 function syncView() { const on = inList(vId); $('vGo').textContent = on ? 'ברשימה. להסיר?' : 'הוספה לרשימה'; $('vGo').classList.toggle('on', on); }
@@ -415,11 +431,11 @@ function renderList() {
   fo.style.display = '';
   $('dBody').innerHTML = list.map((x, n) => { const i = byId.get(x.id), kid = i.tg.includes('kids'), sz = kid ? KSIZES : SIZES;
     return `<div class="row" data-n="${n}"><img src="img/${i.id}.webp" alt="">
-      <div><h4>${he(i.team) === 'עוד' ? 'חולצה' : he(i.team)}</h4><p>${i.t}</p>
+      <div><h4>${he(i.team) === 'עוד' ? CATS[i.c][1] : he(i.team)}</h4><p>${i.t}</p>
         <div class="opts">
           <select data-k="size" aria-label="מידה">${sz.map(s => `<option${s === x.size ? ' selected' : ''}>${s}</option>`).join('')}</select>
-          <input data-k="name" placeholder="שם על הגב" maxlength="14" value="${x.name.replace(/"/g, '')}" aria-label="שם על הגב">
-          <input class="num" data-k="num" placeholder="מס׳" inputmode="numeric" maxlength="2" value="${x.num}" aria-label="מספר">
+          ${i.c === 0 ? `<input data-k="name" placeholder="שם על הגב" maxlength="14" value="${x.name.replace(/"/g, '')}" aria-label="שם על הגב">
+          <input class="num" data-k="num" placeholder="מס׳" inputmode="numeric" maxlength="2" value="${x.num}" aria-label="מספר">` : ''}
           <select data-k="qty" aria-label="כמות">${[1, 2, 3, 4, 5].map(q => `<option value="${q}"${q === x.qty ? ' selected' : ''}>×${q}</option>`).join('')}</select>
         </div></div>
       <button class="rm" data-rm aria-label="הסרה">×</button></div>`; }).join('');
@@ -429,7 +445,7 @@ $('dBody').onchange = $('dBody').oninput;
 $('dBody').onclick = e => { if (!e.target.closest('[data-rm]')) return; const x = list[+e.target.closest('.row').dataset.n]; toggle(x.id); };
 function listText() {
   return 'הרשימה שלי מ-MATCHORA:\n\n' + list.map((x, n) => { const i = byId.get(x.id);
-    return `${n + 1}. ${i.t}\n   מידה ${x.size}${x.qty > 1 ? `, ${x.qty} יחידות` : ''}${x.name || x.num ? `, על הגב: ${[x.name, x.num].filter(Boolean).join(' ')}` : ''}`; }).join('\n\n');
+    return `${n + 1}. ${CATS[i.c][1]} · ${i.t}\n   מידה ${x.size}${x.qty > 1 ? `, ${x.qty} יחידות` : ''}${x.name || x.num ? `, על הגב: ${[x.name, x.num].filter(Boolean).join(' ')}` : ''}`; }).join('\n\n');
 }
 $('wa').onclick = () => open(`https://wa.me/${WA_PHONE}?text=${encodeURIComponent(listText())}`, '_blank');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(listText()); toast('הרשימה הועתקה'); } catch (e) { toast('לא הצלחנו להעתיק'); } };
@@ -444,7 +460,7 @@ let tT; function toast(m) { const t = $('toast'); t.textContent = m; t.classList
 // ---- go ----
 $('cItems').textContent = items.length.toLocaleString('en-US');
 $('cTeams').textContent = new Set(items.map(i => i.team)).size.toLocaleString('en-US');
-$('cLeagues').textContent = leagues.filter(l => l !== 'הכל' && l !== 'עוד').length;
+$('cLeagues').textContent = new Set(items.map(i => i.lg).filter(l => l !== 'עוד')).size;
 updCount(); renderTeams(); run(true);
 </script>
 </body>
